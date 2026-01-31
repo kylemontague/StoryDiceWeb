@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Story Dice Logs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen p-8">
+    <div class="max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800">🎲 Story Dice Logs</h1>
+            <div class="space-x-4">
+                <button onclick="downloadJSON()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow transition">
+                    Export JSON
+                </button>
+                <button onclick="clearLogs()" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded shadow transition">
+                    Clear Logs
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-white shadow-md rounded-lg overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="min-w-full leading-normal">
+                    <thead>
+                        <tr>
+                            <th class="px-5 py-3 border-b-2 border-gray-200 bg-gray-100 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                                Timestamp
+                            </th>
+                            <th class="px-5 py-3 border-b-2 border-gray-200 bg-gray-100 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                                Inputs
+                            </th>
+                            <th class="px-5 py-3 border-b-2 border-gray-200 bg-gray-100 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                                Story
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-body">
+                        <!-- Logs will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="no-logs" class="hidden p-8 text-center text-gray-500">
+                No logs found. Generate some stories first!
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LOG_KEY = 'story_dice_logs';
+
+        function loadLogs() {
+            const logsStr = localStorage.getItem(LOG_KEY);
+            const tbody = document.getElementById('logs-body');
+            const noLogs = document.getElementById('no-logs');
+
+            tbody.innerHTML = '';
+
+            if (!logsStr) {
+                noLogs.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const logs = JSON.parse(logsStr);
+                if (!Array.isArray(logs) || logs.length === 0) {
+                    noLogs.classList.remove('hidden');
+                    return;
+                }
+
+                noLogs.classList.add('hidden');
+
+                // Sort by timestamp descending (newest first)
+                logs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+                logs.forEach(log => {
+                    const row = document.createElement('tr');
+
+                    // 1. Timestamp
+                    const tdTime = document.createElement('td');
+                    tdTime.className = "px-5 py-5 border-b border-gray-200 bg-white text-sm align-top whitespace-nowrap";
+                    tdTime.textContent = new Date(log.timestamp).toLocaleString();
+                    row.appendChild(tdTime);
+
+                    // 2. Inputs
+                    const tdInputs = document.createElement('td');
+                    tdInputs.className = "px-5 py-5 border-b border-gray-200 bg-white text-sm align-top";
+                    const inputsDiv = document.createElement('div');
+                    inputsDiv.className = "flex flex-col gap-1 text-sm";
+
+                    const inputs = log.selections || {};
+                    const fields = [
+                        { label: 'Character', value: inputs.character, color: 'text-blue-600' },
+                        { label: 'Adjective', value: inputs.adjective, color: 'text-yellow-600' },
+                        { label: 'Tone', value: inputs.tone, color: 'text-red-600' },
+                        { label: 'Role', value: inputs.role, color: 'text-green-600' }
+                    ];
+
+                    fields.forEach(f => {
+                         const span = document.createElement('span');
+                         span.className = f.color;
+
+                         const b = document.createElement('span');
+                         b.className = "font-bold";
+                         b.textContent = f.label + ": ";
+
+                         span.appendChild(b);
+                         span.appendChild(document.createTextNode(f.value || '-'));
+                         inputsDiv.appendChild(span);
+                    });
+                    tdInputs.appendChild(inputsDiv);
+                    row.appendChild(tdInputs);
+
+                    // 3. Story
+                    const tdStory = document.createElement('td');
+                    tdStory.className = "px-5 py-5 border-b border-gray-200 bg-white text-sm align-top";
+                    const storyDiv = document.createElement('div');
+                    storyDiv.className = "max-w-2xl text-gray-900";
+                    storyDiv.textContent = log.story;
+                    tdStory.appendChild(storyDiv);
+                    row.appendChild(tdStory);
+
+                    tbody.appendChild(row);
+                });
+
+            } catch (e) {
+                console.error('Error parsing logs', e);
+                noLogs.textContent = 'Error loading logs.';
+                noLogs.classList.remove('hidden');
+            }
+        }
+
+        function downloadJSON() {
+            const logsStr = localStorage.getItem(LOG_KEY);
+            if (!logsStr) {
+                alert('No logs to export!');
+                return;
+            }
+
+            const blob = new Blob([logsStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `story-dice-logs-${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function clearLogs() {
+            if (confirm('Are you sure you want to delete all logs?')) {
+                localStorage.removeItem(LOG_KEY);
+                loadLogs();
+            }
+        }
+
+        // Initial load
+        loadLogs();
+
+        // Refresh when storage changes (e.g. log added in another tab)
+        window.addEventListener('storage', (e) => {
+            if (e.key === LOG_KEY) {
+                loadLogs();
+            }
+        });
+    </script>
+</body>
+</html>

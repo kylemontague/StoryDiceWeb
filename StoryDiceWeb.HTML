@@ -287,7 +287,24 @@
           
           if (!response.ok) throw new Error('Could not connect to LM Studio');
           const data = await response.json();
-          setStory(data.choices[0].message.content);
+          const generatedStory = data.choices[0].message.content;
+          setStory(generatedStory);
+
+          // Log the story
+          try {
+            const logEntry = {
+              timestamp: new Date().toISOString(),
+              selections: selections,
+              story: generatedStory
+            };
+            const existingLogs = JSON.parse(localStorage.getItem('story_dice_logs') || '[]');
+            existingLogs.push(logEntry);
+            localStorage.setItem('story_dice_logs', JSON.stringify(existingLogs));
+            console.log('Story logged:', logEntry);
+          } catch (e) {
+            console.error('Failed to log story:', e);
+          }
+
         } catch (err) {
           setError('Make sure LM Studio is running on localhost:1234!');
 
